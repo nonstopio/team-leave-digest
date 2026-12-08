@@ -736,6 +736,20 @@ class MainTests(unittest.TestCase):
         sheets.write.assert_not_called()
         post.assert_not_called()
 
+    def test_late_scheduled_run_skips_outside_window(self):
+        from datetime import datetime as real_datetime
+        for hour, runs in ((0, False), (10, False), (11, True), (14, True), (15, False)):
+            with patch.object(digest, 'Sheets') as sheets_cls:
+                clock = Mock()
+                clock.now.return_value = real_datetime(2026, 12, 9, hour, 16)
+                env = {'RUN_MODE': 'verify', 'GITHUB_EVENT_NAME': 'schedule', 'ALERT_WEBHOOK_URL': 'https://example.invalid/a'}
+                with patch.dict(os.environ, env, clear=True), patch.object(digest, 'datetime', clock):
+                    try:
+                        digest.run()
+                    except Exception:
+                        pass
+                self.assertEqual(sheets_cls.called, runs, hour)
+
     def test_company_holiday_skip_is_quiet(self):
         sheets, post, error = self.run_job('live', rows_edit=lambda rows: rows[1].__setitem__(
             [i for i, v in enumerate(rows[0]) if v == (date(2026, 10, 15) - date(1899, 12, 30)).days][0], 'HL'))

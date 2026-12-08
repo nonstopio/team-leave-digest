@@ -645,7 +645,13 @@ def run():
     mode = os.getenv("RUN_MODE", "preview")
     if mode not in ("preview", "live", "verify"):
         raise DigestError("RUN_MODE must be preview, live or verify.")
-    today = datetime.now(ZoneInfo(os.getenv("TIMEZONE", "Asia/Kolkata"))).date()
+    now = datetime.now(ZoneInfo(os.getenv("TIMEZONE", "Asia/Kolkata")))
+    today = now.date()
+    # GitHub sometimes starts a scheduled run many hours late; one that lands after midnight would post the
+    # NEXT day's digest in the middle of the night. Scheduled runs only act in the late-morning window.
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and not 11 <= now.hour < 15:
+        skipped(f"this scheduled run started at {now:%H:%M}, outside the 11:00-15:00 window (GitHub ran it late)")
+        return
     if os.getenv("SKIP_WEEKENDS", "true").lower() == "true" and today.weekday() >= 5:
         skipped("today is a weekend (SKIP_WEEKENDS is on)")
         return
